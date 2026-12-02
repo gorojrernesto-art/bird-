@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flappy D1</title>
+<style>
+  :root { --sky:#8fd3e8; --ink:#1d3557; --pipe:#2a9d8f; --pipe-dark:#1f7a6f; --bird:#f4a300; --panel:#fff8e6; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--ink); color:var(--ink);
+    font-family: "Trebuchet MS", "Segoe UI", sans-serif; }
+  body { display:flex; justify-content:center; align-items:center; gap:20px; flex-wrap:wrap; padding:12px; }
+  #wrap { position:relative; width:min(400px, 94vw); aspect-ratio:2/3; }
+  canvas { width:100%; height:100%; border-radius:10px; display:block; touch-action:none; }
+  aside { width:min(260px, 94vw); background:var(--panel); border-radius:10px; padding:16px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  h2 { font-size:16px; margin:14px 0 6px; }
+  p { margin:0 0 8px; font-size:14px; }
+  ol { margin:0; padding-left:22px; font-size:15px; }
+  ol li span { float:right; font-weight:bold; }
+  #over { position:absolute; inset:0; display:none; align-items:center; justify-content:center; }
+  #over.show { display:flex; }
+  #card { background:var(--panel); border-radius:10px; padding:18px; text-align:center; width:80%; }
+  #card input { width:100%; padding:8px; font-size:16px; border:2px solid var(--ink); border-radius:6px; margin:6px 0; }
+  button { background:var(--ink); color:#fff; border:0; padding:10px 14px; border-radius:6px; font-size:15px; cursor:pointer; margin:3px; }
+  button:focus-visible, input:focus-visible { outline:3px solid var(--bird); outline-offset:2px; }
+  button[disabled] { opacity:.5; cursor:default; }
+  #msg { min-height:18px; font-size:13px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="400" height="600" aria-label="Flappy game"></canvas>
+  <div id="over">
+    <div id="card">
+      <h1 id="final">Game over</h1>
+      <p id="best"></p>
+      <div id="submit">
+        <input id="name" maxlength="12" placeholder="Your name" aria-label="Your name">
+        <button id="save">Save score</button>
+      </div>
+      <div id="msg" role="status"></div>
+      <button id="again">Play again</button>
+    </div>
+  </div>
+</div>
+<aside>
+  <h1>Flappy D1</h1>
+  <p>Click, tap, or press Space to flap.</p>
+  <h2>Top 10</h2>
+  <ol id="board"><li>Loading…</li></ol>
+</aside>
+
+<script>
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const W = 400, H = 600, GROUND = 70, GAP = 150, PIPE_W = 60, GRAV = 0.45, FLAP = -7.5, SPEED = 2.4;
+let bird, pipes, score, state, frame, saved;
+let best = Number(safeGet("flappyBest")) || 0;
+
+function safeGet(k){ try { return localStorage.getItem(k); } catch { return null; } }
+function safeSet(k,v){ try { localStorage.setItem(k,v); } catch {} }
+
+function reset() {
+  bird = { x:90, y:H/2, vy:0, r:14 };
+  pipes = []; score = 0; frame = 0; saved = false; state = "ready";
+  document.getElementById("over").classList.remove("show");
+}
+
+function flap() {
+  if (state === "ready") state = "play";
+  if (state === "play") bird.vy = FLAP;
+}
+
+function update() {
+  if (state === "ready") { bird.y = H/2 + Math.sin(frame/10) * 8; return; }
+  if (state !== "play") return;
+  bird.vy += GRAV; bird.y += bird.vy;
+  if (frame % 95 === 0) {
+    const top = 70 + Math.random() * (H - GROUND - GAP - 140);
+    pipes.push({ x:W, top, scored:false });
+  }
+  for (const p of pipes) {
+    p.x -= SPEED;
+    if (!p.scored && p.x + PIPE_W < bird.x) { p.scored = true; score++; }
+    const hitX = bird.x + bird.r > p.x && bird.x - bird.r < p.x + PIPE_W;
+    if (hitX && (bird.y - bird.r < p.top || bird.y + bird.r > p.top + GAP)) return die();
+  }
+  pipes = pipes.filter(p => p.x > -PIPE_W);
+  if (bird.y + bird.r > H - GROUND || bird.y - bird.r < 0) die();
+}
+
+function die() {
+  state = "dead";
+  if (score > best) { best = score; safeSet("flappyBest", best); }
+  document.getElementById("final").textContent = "Score: " + score;
+  document.getElementById("best").textContent = "Best on this device: " + best;
+  document.getElementById("submit").style.display = score > 0 ? "block" : "none";
+  document.getElementById("save").disabled = false;
+  document.getElementById("msg").textContent = "";
+  document.getElementById("over").classList.add("show");
+}
+
+function draw() {
+  ctx.fillStyle = "#8fd3e8"; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle = "rgba(255,255,255,.7)";
+  for (const [x,y] of [[60,90],[250,150],[330,60]]) { ctx.beginPath(); ctx.ellipse(x,y,34,14,0,0,7); ctx.fill(); }
+  for (const p of pipes) {
+    for (const [y,h] of [[0,p.top],[p.top+GAP,H-GROUND-p.top-GAP]]) {
+      ctx.fillStyle = "#2a9d8f"; ctx.fillRect(p.x,y,PIPE_W,h);
+      ctx.fillStyle = "#1f7a6f"; ctx.fillRect(p.x+PIPE_W-10,y,10,h);
+    }
+  }
+  ctx.fillStyle = "#c9a66b"; ctx.fillRect(0,H-GROUND,W,GROUND);
+  ctx.fillStyle = "#6b8e23"; ctx.fillRect(0,H-GROUND,W,10);
+  // bird
+  ctx.save(); ctx.translate(bird.x,bird.y); ctx.rotate(Math.max(-.5,Math.min(1.1,bird.vy/10)));
+  ctx.fillStyle = "#f4a300"; ctx.beginPath(); ctx.arc(0,0,bird.r,0,7); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(5,-4,5,0,7); ctx.fill();
+  ctx.fillStyle = "#1d3557"; ctx.beginPath(); ctx.arc(7,-4,2,0,7); ctx.fill();
+  ctx.fillStyle = "#e63946"; ctx.beginPath(); ctx.moveTo(10,2); ctx.lineTo(22,5); ctx.lineTo(10,9); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#1d3557"; ctx.lineWidth = 4; ctx.font = "bold 42px Trebuchet MS"; ctx.textAlign = "center";
+  ctx.strokeText(score, W/2, 70); ctx.fillText(score, W/2, 70);
+  if (state === "ready") { ctx.font = "bold 20px Trebuchet MS"; ctx.strokeText("Tap to start", W/2, 300); ctx.fillText("Tap to start", W/2, 300); }
+}
+
+function loop() { frame++; update(); draw(); requestAnimationFrame(loop); }
+
+// input
+addEventListener("keydown", e => { if (e.code === "Space" && e.target.tagName !== "INPUT") { e.preventDefault(); flap(); } });
+cv.addEventListener("pointerdown", e => { e.preventDefault(); flap(); });
+
+// leaderboard (SQL via /api/scores)
+async function loadBoard() {
+  const ol = document.getElementById("board");
+  try {
+    const r = await fetch("/api/scores"); if (!r.ok) throw 0;
+    const rows = await r.json();
+    ol.innerHTML = rows.length ? "" : "<li>No scores yet. Be first.</li>";
+    for (const row of rows) {
+      const li = document.createElement("li");
+      li.textContent = row.name; const s = document.createElement("span"); s.textContent = row.score;
+      li.appendChild(s); ol.appendChild(li);
+    }
+  } catch { ol.innerHTML = "<li>Leaderboard unavailable</li>"; }
+}
+
+document.getElementById("save").onclick = async () => {
+  if (saved) return;
+  const name = document.getElementById("name").value.trim(), msg = document.getElementById("msg");
+  if (!name) { msg.textContent = "Enter a name first."; return; }
+  document.getElementById("save").disabled = true;
+  try {
+    const r = await fetch("/api/scores", { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify({ name, score }) });
+    if (!r.ok) throw 0;
+    saved = true; msg.textContent = "Score saved."; loadBoard();
+  } catch { msg.textContent = "Could not save. Try again."; document.getElementById("save").disabled = false; }
+};
+document.getElementById("again").onclick = reset;
+
+reset(); loadBoard(); loop();
+</script>
+</body>
+</html>
